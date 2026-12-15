@@ -78,7 +78,7 @@ const questions=[
 {q:"An employee identifies strengths and aspirations, studies available opportunities, aligns them, creates a roadmap and reviews progress. What process is this?",o:["Performance appraisal only","Career planning and development","Job evaluation","Induction training"],a:1,why:"These are the five stages in the notes: identify needs and aspirations; analyze opportunities; align needs and opportunities; create a development plan; implement and review continuously."}
 ];
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBVz79KoyldHe9_tALcMArmcaV8Z7BxFlI",
+ apiKey: "AIzaSyBVz79KoyldHe9_tALcMArmcaV8Z7BxFlI",
   authDomain: "classroom-quiz-cc920.firebaseapp.com",
   databaseURL: "https://classroom-quiz-cc920-default-rtdb.firebaseio.com",
   projectId: "classroom-quiz-cc920",
@@ -188,7 +188,7 @@ function onRoomChange(s){
     show('finalScreen');
   }
 }
-function renderHostQuestion(){const i=gameState?.questionIndex??0;quizQuestions=gameState?.questions||quizQuestions;if(i>=quizQuestions.length){finishGame();return}const q=quizQuestions[i];$('hostStatus').dataset.timeup='';$('hostProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;$('hostQuestion').textContent=q.q;$('hostAnswers').innerHTML=q.o.map((x,j)=>`<div class="answer a${j}"><span>${'ABCD'[j]}</span>${esc(x)}</div>`).join('');$('hostAnswered').textContent='0';$('hostStatus').textContent=q.why;$('nextBtn').disabled=true;roomRef.child('players').off('value');roomRef.child('players').on('value',s=>{const players=s.val()||{};if(gameState)gameState.players=players;const answeredCount=Object.values(players).filter(p=>p.answers&&p.answers[String(i)]).length;$('hostAnswered').textContent=answeredCount;$('nextBtn').disabled=Object.keys(players).length===0 || (answeredCount<Object.keys(players).length && Number($('hostTimer').textContent)>0); if(!$('leaderboard').classList.contains('hidden'))renderLeaderboard(true)});}
+function renderHostQuestion(){const i=gameState?.questionIndex??0;quizQuestions=gameState?.questions||quizQuestions;if(i>=quizQuestions.length){finishGame();return}const q=quizQuestions[i];$('hostStatus').dataset.timeup='';$('hostProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;$('hostQuestion').textContent=q.q;$('hostAnswers').innerHTML=q.o.map((x,j)=>`<div class="answer a${j}"><span>${'ABCD'[j]}</span>${esc(x)}</div>`).join('');$('hostAnswered').textContent='0';$('hostStatus').textContent=q.why;$('nextBtn').disabled=false;roomRef.child('players').off('value');roomRef.child('players').on('value',s=>{const players=s.val()||{};if(gameState)gameState.players=players;const answeredCount=Object.values(players).filter(p=>p.answers&&p.answers[String(i)]).length;$('hostAnswered').textContent=answeredCount;$('nextBtn').disabled=false; if(!$('leaderboard').classList.contains('hidden'))renderLeaderboard(true)});}
 
 function showAnswerReaction(correct){
   const pool = correct ? RIGHT_MEMES : WRONG_MEMES;
