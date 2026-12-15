@@ -106,7 +106,7 @@ function config(){if(FIREBASE_CONFIG)return FIREBASE_CONFIG;try{return JSON.pars
 async function connect(){if(db&&auth)return;const c=config();if(!c)throw Error('Firebase configuration is missing from this version of the quiz.');if(!firebase.apps.length)firebase.initializeApp(c);auth=firebase.auth();db=firebase.database();await auth.signInAnonymously();uid=auth.currentUser.uid}
 async function ensure(){try{await connect();return true}catch(e){alert(e.message);return false}}
 function pin(){return String(Math.floor(100000+Math.random()*900000))}
-async function createGame(){if(!await ensure())return;role='host';sectionChosen=selectedSection();activeRoster=roster[sectionChosen]||[];if(!activeRoster.length){$('hostError').textContent=`Please upload a valid student list for Section ${sectionChosen} before creating the game.`;return}if(!quizQuestions.length){$('hostError').textContent='No valid questions are loaded.';return}roomId=pin();roomRef=db.ref('rooms/'+roomId);const seconds=Math.max(10,Math.min(60,Number($('seconds').value)||20));await roomRef.set({status:'lobby',hostUid:uid,hostName:$('hostName').value||'Instructor',questionIndex:0,questionStartedAt:0,duration:seconds,section:sectionChosen,roster:activeRoster,questions:quizQuestions,questionCount:quizQuestions.length,createdAt:Date.now()});$('hostPin').textContent=roomId;$('hostSectionLabel').textContent=sectionChosen;roomRef.child('players').on('value',s=>{const p=s.val()||{};if(gameState)gameState.players=p;$('playerCount').textContent=Object.keys(p).length;$('hostPlayers').textContent=Object.keys(p).length;$('lobbyPlayers').innerHTML=Object.values(p).map(x=>'<div class="stat">'+esc(x.name)+'</div>').join('')});const initial=await roomRef.once('value');gameState=initial.val();show('hostLobby')}
+async function createGame(){if(!await ensure())return;role='host';sectionChosen=selectedSection();activeRoster=roster[sectionChosen]||[];if(!activeRoster.length){$('hostError').textContent=`Please upload a valid student list for Section ${sectionChosen} before creating the game.`;return}if(!quizQuestions.length){$('hostError').textContent='No valid questions are loaded.';return}roomId=pin();roomRef=db.ref('rooms/'+roomId);const seconds=Math.max(10,Math.min(60,Number($('seconds').value)||20));await roomRef.set({status:'lobby',hostUid:uid,hostName:$('hostName').value||'Instructor',questionIndex:0,questionStartedAt:0,duration:seconds,section:sectionChosen,roster:activeRoster,questions:quizQuestions,questionCount:quizQuestions.length,createdAt:Date.now()});$('hostPin').textContent=roomId;$('hostSectionLabel').textContent=sectionChosen;roomRef.child('players').on('value',s=>{const p=s.val()||{};if(gameState)gameState.players=p;const count=Object.keys(p).length;$('playerCount').textContent=count;$('hostPlayers').textContent=count;$('lobbyPlayers').innerHTML=Object.values(p).map(x=>'<div class="stat">'+esc(x.name||'Student')+'</div>').join('');if(!$('leaderboard').classList.contains('hidden'))renderLeaderboard(true);if(!$('finalScreen').classList.contains('hidden'))renderFinal()});const initial=await roomRef.once('value');gameState=initial.val();show('hostLobby')}
 async function joinGame(){if(!await ensure())return;role='student';roomId=$('joinPin').value.trim();const serial=normalizeSerial($('serialNumber').value);$('noEntryMeme').classList.add('hidden');$('joinError').textContent='';if(!/^\d{6}$/.test(roomId)||!serial){$('joinError').textContent='Enter the six-digit game PIN and your attendance serial number.';return}roomRef=db.ref('rooms/'+roomId);const snap=await roomRef.once('value');if(!snap.exists()){$('joinError').textContent='Game PIN not found. Check with your instructor.';return}const room=snap.val();const match=(room.roster||[]).find(x=>normalizeSerial(x.serial)===serial);if(!match){$('joinError').textContent='Invalid serial number. Please check your section with the instructor.';$('noEntryMeme').src=NO_ENTRY_MEME;$('noEntryMeme').classList.remove('hidden');return}playerName=match.name;quizQuestions=room.questions||questions;await roomRef.child('players/'+uid).set({name:playerName,serial,section:room.section,score:0,joinedAt:Date.now()});$('studentName').textContent=playerName;$('studentPin').textContent=roomId;show('studentLobby');roomRef.on('value',onRoomChange)}
 async function startGame(){const s=await roomRef.once('value');if(!s.exists())return;await roomRef.update({status:'playing',questionIndex:0,questionStartedAt:Date.now()});const fresh=await roomRef.once('value');gameState=fresh.val();show('hostGame');renderHostQuestion();startHostClock()}
 function onRoomChange(s){
@@ -141,7 +141,7 @@ function onRoomChange(s){
     show('finalScreen');
   }
 }
-function renderHostQuestion(){const i=gameState?.questionIndex??0;if(i>=quizQuestions.length){finishGame();return}const q=quizQuestions[i];$('hostProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;$('hostQuestion').textContent=q.q;$('hostAnswers').innerHTML=q.o.map((x,j)=>`<div class="answer a${j}"><span>${'ABCD'[j]}</span>${esc(x)}</div>`).join('');$('hostAnswered').textContent='0';$('hostStatus').textContent=q.why;$('nextBtn').disabled=true;roomRef.child('answers/'+i).on('value',s=>{const a=s.val()||{};$('hostAnswered').textContent=Object.keys(a).length;$('nextBtn').disabled=false});}
+function renderHostQuestion(){const i=gameState?.questionIndex??0;if(i>=quizQuestions.length){finishGame();return}const q=quizQuestions[i];$('hostProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;$('hostQuestion').textContent=q.q;$('hostAnswers').innerHTML=q.o.map((x,j)=>`<div class="answer a${j}"><span>${'ABCD'[j]}</span>${esc(x)}</div>`).join('');$('hostAnswered').textContent='0';$('hostStatus').textContent=q.why;$('nextBtn').disabled=true;roomRef.child('players').off('value');roomRef.child('players').on('value',s=>{const players=s.val()||{};if(gameState)gameState.players=players;const answeredCount=Object.values(players).filter(p=>p.answers&&p.answers[String(i)]).length;$('hostAnswered').textContent=answeredCount;$('nextBtn').disabled=Object.keys(players).length===0 || (answeredCount<Object.keys(players).length && Number($('hostTimer').textContent)>0); if(!$('leaderboard').classList.contains('hidden'))renderLeaderboard(true)});}
 
 function showAnswerReaction(correct){
   const pool = correct ? RIGHT_MEMES : WRONG_MEMES;
@@ -176,68 +176,71 @@ function renderStudentQuestion(){
 }
 async function submitAnswer(choice){
   if(answered||!gameState||gameState.status!=='playing')return;
-  // Lock immediately, before any network request, so rapid taps cannot submit twice.
   answered=true;
   studentSelectedChoice=choice;
-  studentAnswerQuestionKey=String(gameState.questionIndex);
+  const i=gameState.questionIndex;
+  studentAnswerQuestionKey=String(i);
   const buttons=[...document.querySelectorAll('#studentAnswers button')];
   buttons.forEach((b,j)=>{b.disabled=true;if(j===choice)b.classList.add('selected')});
-  const i=gameState.questionIndex;
   const elapsed=Date.now()-(gameState.questionStartedAt||Date.now());
   const limit=gameState.duration*1000;
   const correct=choice===quizQuestions[i].a;
   const points=correct?Math.max(500,1000-Math.floor(Math.max(0,elapsed)/limit*500)):0;
-
-  // Show the reaction locally and immediately on this student's phone.
-  // It does not wait for Firebase and is not broadcast to other students.
-  $('studentFeedback').textContent=correct
-    ? `Correct! Your answer is being recorded.`
-    : `Incorrect! Your answer is being recorded.`;
+  $('studentFeedback').textContent=correct?'Correct! Your answer is being recorded.':'Incorrect! Your answer is being recorded.';
   showAnswerReaction(correct);
 
-  const answerRef=roomRef.child('answers/'+i+'/'+uid);
+  // Save the answer and cumulative score together in one transaction on this student's record.
+  // This prevents an answer being saved while its separate score update is lost.
+  const playerRef=roomRef.child('players/'+uid);
   try{
-    // Server-side atomic guard: an existing answer for this player/question is never overwritten.
-    const result=await answerRef.transaction(current=>{
-      if(current!==null)return;
-      return {choice,correct,points,at:Date.now()};
+    const result=await playerRef.transaction(current=>{
+      if(!current)return;
+      const answers=current.answers||{};
+      if(answers[String(i)])return;
+      current.answers=answers;
+      current.answers[String(i)]={choice,correct,points,at:Date.now()};
+      current.score=(Number(current.score)||0)+points;
+      return current;
     });
     if(!result.committed){
-      $('studentFeedback').textContent='Your answer has already been recorded. Wait for the next question.';
-      return;
+      const latest=await playerRef.once('value');
+      const player=latest.val()||{};
+      if(player.answers&&player.answers[String(i)]){
+        $('studentFeedback').textContent='Your answer has already been recorded. Wait for the next question.';
+        $('studentScore').textContent=Number(player.score)||0;
+        return;
+      }
+      throw new Error('Your answer could not be saved. Please check your connection.');
     }
-    let finalScore=(gameState.players?.[uid]?.score)||0;
-    if(points){
-      const scoreResult=await roomRef.child('players/'+uid+'/score').transaction(v=>(v||0)+points);
-      finalScore=scoreResult.snapshot.val()||0;
-    }
-    buttons.forEach((b,j)=>{if(j===choice)b.classList.add('selected')});
-    $('studentFeedback').textContent=correct
-      ? `Correct! +${points} points. ${quizQuestions[i].why}`
-      : `Incorrect! ${quizQuestions[i].why}`;
-    $('studentScore').textContent=finalScore;
+    const player=result.snapshot.val()||{};
+    // Mirror the saved answer for the instructor's per-question answered counter.
+    // The score itself is already safely stored in the player's transaction above.
+    try{await roomRef.child('answers/'+i+'/'+uid).set({choice,correct,points,at:player.answers[String(i)].at})}catch(mirrorError){console.warn('Answer mirror failed; player record remains authoritative.',mirrorError)}
+    gameState.players=gameState.players||{};
+    gameState.players[uid]=player;
+    $('studentFeedback').textContent=correct?`Correct! +${points} points. ${quizQuestions[i].why}`:`Incorrect! ${quizQuestions[i].why}`;
+    $('studentScore').textContent=Number(player.score)||0;
     updateRank();
   }catch(e){
-    // Permit a retry only if the answer was not successfully committed.
-    const saved=await answerRef.once('value');
-    if(!saved.exists()){
-      answered=false;
-      studentSelectedChoice=null;
-      buttons.forEach(b=>{b.disabled=false;b.classList.remove('selected')});
-      $('studentFeedback').textContent='Your reaction is shown, but your answer could not be saved. Check your connection and try again.';
-      $('answerMeme').classList.remove('hidden');
+    const latest=await playerRef.once('value').catch(()=>null);
+    const player=latest&&latest.val?latest.val():null;
+    if(player&&player.answers&&player.answers[String(i)]){
+      gameState.players=gameState.players||{};gameState.players[uid]=player;
+      $('studentScore').textContent=Number(player.score)||0;
+      $('studentFeedback').textContent=correct?`Correct! +${points} points. ${quizQuestions[i].why}`:`Incorrect! ${quizQuestions[i].why}`;
+      updateRank();
     }else{
-      $('studentFeedback').textContent='Your answer has been recorded. Wait for the next question.';
-      $('answerMeme').classList.remove('hidden');
+      answered=false;studentSelectedChoice=null;
+      buttons.forEach(b=>{b.disabled=false;b.classList.remove('selected')});
+      $('studentFeedback').textContent='Your answer could not be saved. Check your connection and try again.';
     }
   }
 }
-function startHostClock(){clearInterval(hostTimer);const duration=gameState.duration*1000;const start=gameState.questionStartedAt;hostTimer=setInterval(async()=>{const left=Math.max(0,duration-(Date.now()-start));$('hostTimer').textContent=Math.ceil(left/1000);$('hostBar').style.width=(left/duration*100)+'%';if(left<=0){clearInterval(hostTimer);$('nextBtn').disabled=false;$('hostStatus').textContent='Time is up! Review the leaderboard or move to the next question.'}},200)}
-function startStudentClock(){clearInterval(clock);const duration=gameState.duration*1000;const start=gameState.questionStartedAt;clock=setInterval(()=>{const left=Math.max(0,duration-(Date.now()-start));$('studentTimer').textContent=Math.ceil(left/1000);$('studentBar').style.width=(left/duration*100)+'%';if(left<=0){clearInterval(clock);document.querySelectorAll('#studentAnswers button').forEach(b=>b.disabled=true);if(!answered)$('studentFeedback').textContent='Time is up! Wait for the next question.'}},200)}
+
 async function nextQuestion(){clearInterval(hostTimer);await roomRef.update({status:'leaderboard'});const snap=await roomRef.once('value');gameState=snap.val();renderLeaderboard(true);show('leaderboard')}
-async function showHostLeaderboard(){await roomRef.update({status:'leaderboard'});renderLeaderboard(true);show('leaderboard')}
-function sortedPlayers(){const p=gameState?.players||{};return Object.entries(p).map(([id,x])=>({id,...x})).sort((a,b)=>(b.score||0)-(a.score||0)||a.joinedAt-b.joinedAt)}
-function renderLeaderboard(host){const rows=sortedPlayers();$('leaderProgress').textContent=`After question ${Math.min((gameState.questionIndex||0)+1,quizQuestions.length)}`;$('leaderRows').innerHTML=rows.map((p,i)=>`<div class="leader"><div class="rank">${i<3?['🥇','🥈','🥉'][i]:i+1}</div><div>${esc(p.name)}</div><div class="score">${p.score||0} pts</div></div>`).join('')||'<p>No players yet.</p>';$('leaderMessage').textContent=host?'Leaderboard is visible to everyone. Instructor: continue when ready.':'Your current class ranking.';$('leaderContinue').classList.toggle('hidden',!host);if(!host){const me=rows.findIndex(x=>x.id===uid);$('studentPlace').textContent=me<0?'—':'#'+(me+1)}}
+async function showHostLeaderboard(){await roomRef.update({status:'leaderboard'});const snap=await roomRef.once('value');gameState=snap.val();renderLeaderboard(true);show('leaderboard')}
+function sortedPlayers(){const p=gameState?.players||{};return Object.entries(p).map(([id,x])=>({id,...(x||{}),score:Number(x?.score)||0,joinedAt:Number(x?.joinedAt)||0})).sort((a,b)=>b.score-a.score||a.joinedAt-b.joinedAt||a.name.localeCompare(b.name))}
+function renderLeaderboard(host){const rows=sortedPlayers();$('leaderProgress').textContent=`After question ${Math.min((gameState.questionIndex||0)+1,quizQuestions.length)}`;$('leaderRows').innerHTML=rows.map((p,i)=>`<div class="leader"><div class="rank">${i<3?['🥇','🥈','🥉'][i]:i+1}</div><div>${esc(p.name||'Student')}</div><div class="score">${p.score} pts</div></div>`).join('')||'<p>No players yet.</p>';$('leaderMessage').textContent=host?'Leaderboard is visible to everyone. Instructor: continue when ready.':'Your current class ranking.';$('leaderContinue').classList.toggle('hidden',!host);if(!host){const me=rows.findIndex(x=>x.id===uid);$('studentPlace').textContent=me<0?'—':'#'+(me+1)}}
 async function continueFromLeaderboard(){const i=gameState.questionIndex;if(i>=quizQuestions.length-1){finishGame();return}await roomRef.update({status:'playing',questionIndex:i+1,questionStartedAt:Date.now()});const s=await roomRef.once('value');gameState=s.val();renderHostQuestion();startHostClock();show('hostGame')}
 async function finishGame(){clearInterval(hostTimer);await roomRef.update({status:'finished'});const s=await roomRef.once('value');gameState=s.val();renderFinal();show('finalScreen')}
 function renderFinal(){const rows=sortedPlayers();$('winnerText').textContent=rows.length?`Congratulations, ${rows[0].name}!`:'Thanks for playing!';$('finalRows').innerHTML=rows.map((p,i)=>`<div class="leader"><div class="rank">${i+1}</div><div>${esc(p.name)}</div><div class="score">${p.score||0} pts</div></div>`).join('');const rank=rows.findIndex(p=>p.id===uid)+1;const img=$('rankMeme');if(role==='student'&&rank>0){img.src=RANK_MEMES[Math.min(rank,4)-1];img.classList.remove('hidden')}else img.classList.add('hidden')}
