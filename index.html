@@ -44,6 +44,7 @@ input{width:100%;padding:14px;border:1px solid #60709f;background:#101a35;color:
 <section id="hostGame" class="card hidden"><div class="top"><div class="pill" id="hostProgress">QUESTION 1 / 20</div><div class="timer" id="hostTimer">20</div></div><div class="bar"><div id="hostBar"></div></div><h2 id="hostQuestion"></h2><div id="hostAnswers" class="answers"></div><p id="hostStatus" class="small"></p><div class="stats"><div class="stat"><b id="hostAnswered">0</b><span class="small">Answered</span></div><div class="stat"><b id="hostPlayers">0</b><span class="small">Players</span></div></div><button class="btn" id="nextBtn" onclick="nextQuestion()" disabled>Next question →</button><button class="btn secondary" onclick="showHostLeaderboard()">Leaderboard</button></section>
 
 <section id="studentGame" class="card hidden"><div class="top"><div class="pill" id="studentProgress">QUESTION 1 / 20</div><div class="timer" id="studentTimer">20</div></div><div class="bar"><div id="studentBar"></div></div><h2 id="studentQuestion"></h2><div id="studentAnswers" class="answers"></div><p id="studentFeedback" class="small">Choose your answer!</p><img id="answerMeme" class="meme hidden" alt="Answer reaction"><div class="stats"><div class="stat"><b id="studentScore">0</b><span class="small">Your points</span></div><div class="stat"><b id="studentPlace">—</b><span class="small">Your rank</span></div></div></section>
+<section id="studentFeedbackPage" class="card hidden"><div class="top"><div class="pill" id="feedbackProgress">QUESTION 1 / 20</div><div class="pill">Answer submitted</div></div><h1 id="feedbackResult" style="text-align:center;color:var(--green)">Correct!</h1><h2 id="feedbackCorrectAnswer" style="text-align:center"></h2><p id="feedbackExplanation" class="small" style="text-align:center"></p><img id="feedbackMeme" class="meme hidden" alt="Answer reaction"><div class="stats"><div class="stat"><b id="feedbackScore">0</b><span class="small">Your points</span></div><div class="stat"><b id="feedbackPlace">—</b><span class="small">Your rank</span></div></div><p class="small" style="text-align:center">Wait for your instructor to move to the next question.</p></section>
 
 <section id="leaderboard" class="card hidden"><div class="top"><h2>🏆 Live leaderboard</h2><div class="pill" id="leaderProgress">After question 0</div></div><div id="leaderRows"></div><p id="leaderMessage" class="small"></p><button class="btn" id="leaderContinue" onclick="continueFromLeaderboard()">Continue →</button></section>
 <section id="finalScreen" class="card hidden"><h1>🏆 Quiz complete!</h1><h2 id="winnerText" style="color:var(--yellow)"></h2><img id="rankMeme" class="meme hidden" alt="Final rank reaction"><div id="finalRows"></div><button class="btn secondary" onclick="location.reload()">Back to home</button></section>
@@ -78,7 +79,7 @@ const questions=[
 {q:"An employee identifies strengths and aspirations, studies available opportunities, aligns them, creates a roadmap and reviews progress. What process is this?",o:["Performance appraisal only","Career planning and development","Job evaluation","Induction training"],a:1,why:"These are the five stages in the notes: identify needs and aspirations; analyze opportunities; align needs and opportunities; create a development plan; implement and review continuously."}
 ];
 const FIREBASE_CONFIG = {
- apiKey: "AIzaSyBVz79KoyldHe9_tALcMArmcaV8Z7BxFlI",
+  apiKey: "AIzaSyBVz79KoyldHe9_tALcMArmcaV8Z7BxFlI",
   authDomain: "classroom-quiz-cc920.firebaseapp.com",
   databaseURL: "https://classroom-quiz-cc920-default-rtdb.firebaseio.com",
   projectId: "classroom-quiz-cc920",
@@ -171,6 +172,7 @@ function onRoomChange(s){
       studentAnswerQuestionKey=questionKey;
       answered=false;
       renderStudentQuestion();
+      show('studentGame');
     } else {
       // A Firebase update from another student's answer must never rebuild this device's choices.
       $('studentScore').textContent=(gameState.players?.[uid]?.score)||0;
@@ -192,7 +194,7 @@ function renderHostQuestion(){const i=gameState?.questionIndex??0;quizQuestions=
 
 function showAnswerReaction(correct){
   const pool = correct ? RIGHT_MEMES : WRONG_MEMES;
-  const reaction = $('answerMeme');
+  const reaction = $('feedbackMeme');
   if(!pool || !pool.length){
     reaction.classList.add('hidden');
     reaction.removeAttribute('src');
@@ -200,6 +202,20 @@ function showAnswerReaction(correct){
   }
   reaction.src = pool[Math.floor(Math.random() * pool.length)];
   reaction.classList.remove('hidden');
+}
+
+function renderStudentFeedback(correct,choice,points){
+  const i=gameState.questionIndex;
+  const q=quizQuestions[i];
+  $('feedbackProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;
+  $('feedbackResult').textContent=correct?`Correct! +${points} points`:'Incorrect!';
+  $('feedbackResult').style.color=correct?'var(--green)':'var(--pink)';
+  $('feedbackCorrectAnswer').textContent=`Correct answer: ${'ABCD'[q.a]}. ${q.o[q.a]}`;
+  $('feedbackExplanation').textContent=q.why||'';
+  $('feedbackScore').textContent=(gameState.players?.[uid]?.score)||0;
+  $('feedbackPlace').textContent=$('studentPlace').textContent||'—';
+  showAnswerReaction(correct);
+  show('studentFeedbackPage');
 }
 
 function renderStudentQuestion(){
@@ -213,7 +229,7 @@ function renderStudentQuestion(){
     studentSelectedChoice=null;
     answered=false;
   }
-  $('answerMeme').classList.add('hidden');$('answerMeme').removeAttribute('src');$('studentProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;
+  $('answerMeme').classList.add('hidden');$('answerMeme').removeAttribute('src');$('feedbackMeme').classList.add('hidden');$('feedbackMeme').removeAttribute('src');$('studentProgress').textContent=`QUESTION ${i+1} / ${quizQuestions.length}`;
   $('studentQuestion').textContent=q.q;
   $('studentFeedback').textContent=studentSelectedChoice===null?'Choose your answer!':'Your answer has been selected. Waiting for the result...';
   $('studentAnswers').innerHTML=q.o.map((x,j)=>`<button type="button" class="answer a${j}${studentSelectedChoice===j?' selected':''}" data-choice="${j}" onclick="submitAnswer(${j})" ${studentSelectedChoice!==null?'disabled':''}><span>${'ABCD'[j]}</span>${esc(x)}</button>`).join('');
@@ -241,7 +257,6 @@ async function submitAnswer(choice){
   const correct=choice===quizQuestions[i].a;
   const points=correct?Math.max(500,1000-Math.floor(Math.max(0,elapsed)/limit*500)):0;
   $('studentFeedback').textContent=correct?'Correct! Your answer is being recorded.':'Incorrect! Your answer is being recorded.';
-  showAnswerReaction(correct);
 
   // Save the answer and cumulative score together in one transaction on this student's record.
   // This prevents an answer being saved while its separate score update is lost.
@@ -285,6 +300,9 @@ async function submitAnswer(choice){
     $('studentFeedback').textContent=correct?`Correct! +${points} points. ${quizQuestions[i].why}`:`Incorrect! ${quizQuestions[i].why}`;
     $('studentScore').textContent=Number(player.score)||0;
     updateRank();
+    $('feedbackScore').textContent=Number(player.score)||0;
+    $('feedbackPlace').textContent=$('studentPlace').textContent||'—';
+    renderStudentFeedback(correct,choice,points);
   }catch(e){
     const latest=await playerRef.once('value').catch(()=>null);
     const player=latest&&latest.val?latest.val():null;
@@ -293,6 +311,7 @@ async function submitAnswer(choice){
       $('studentScore').textContent=Number(player.score)||0;
       $('studentFeedback').textContent=correct?`Correct! +${points} points. ${quizQuestions[i].why}`:`Incorrect! ${quizQuestions[i].why}`;
       updateRank();
+      renderStudentFeedback(correct,choice,points);
     }else{
       answered=false;studentSelectedChoice=null;
       buttons.forEach(b=>{b.disabled=false;b.classList.remove('selected')});
